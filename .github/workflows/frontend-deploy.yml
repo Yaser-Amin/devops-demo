@@ -47,3 +47,7 @@ jobs:
     steps:
       - id: deployment
         uses: actions/deploy-pages@v4
+        env:
+          # deploy-pages uses GITHUB_SHA as the deployment id, and Pages ignores a second
+          # deploy with the same id. Releases or rollbacks of the same commit would not go live.
+          GITHUB_SHA: ${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
