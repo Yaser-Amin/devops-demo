@@ -1,12 +1,11 @@
 name: frontend-deploy
+# Deploys always run from a release tag. On a release this is automatic.
+# To roll back: Actions > frontend-deploy > Run workflow > "Use workflow from" > Tags > v0.9.0.
+# (Pages keys each deploy by commit, so a run from main could not switch versions.)
 on:
   release:
     types: [published]
   workflow_dispatch:
-    inputs:
-      version:
-        description: 'Release tag to deploy (use an older tag to roll back)'
-        required: true
 permissions:
   contents: read
   pages: write
@@ -17,12 +16,13 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
-    outputs:
-      artifact_id: ${{ steps.upload.outputs.artifact_id }}
     steps:
+      - name: Check that a release tag was chosen
+        if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
+        run: |
+          echo "::error::Choose a release tag (for example v0.9.0) under 'Use workflow from', not a branch."
+          exit 1
       - uses: actions/checkout@v4
-        with:
-          ref: ${{ inputs.version || github.event.release.tag_name }}
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -31,13 +31,12 @@ jobs:
       - name: Build with the release version baked in
         working-directory: frontend
         env:
-          APP_VERSION: ${{ inputs.version || github.event.release.tag_name }}
+          APP_VERSION: ${{ github.ref_name }}
         run: |
           npm ci
           npm run build
       - uses: actions/configure-pages@v5
-      - id: upload
-        uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@v3
         with:
           path: frontend/dist
 
@@ -48,34 +47,5 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      # Same API call as actions/deploy-pages, but with a build version that is unique per run.
-      # deploy-pages always uses the commit SHA, and Pages ignores a second deploy with the
-      # same version, so a rollback run from the release commit would never go live.
       - id: deployment
-        uses: actions/github-script@v7
-        env:
-          ARTIFACT_ID: ${{ needs.build.outputs.artifact_id }}
-        with:
-          script: |
-            const { owner, repo } = context.repo;
-            // Must look like a commit SHA (40 hex chars), so hash the commit, run id and attempt.
-            const version = require("crypto").createHash("sha1")
-              .update(`${context.sha}-${context.runId}-${process.env.GITHUB_RUN_ATTEMPT}`).digest("hex");
-            const { data: dep } = await github.request("POST /repos/{owner}/{repo}/pages/deployments", {
-              owner, repo,
-              artifact_id: Number(process.env.ARTIFACT_ID),
-              pages_build_version: version,
-              oidc_token: await core.getIDToken(),
-            });
-            core.info(`Created Pages deployment ${dep.id} (build ${version})`);
-            core.setOutput("page_url", dep.page_url);
-            for (let i = 0; i < 60; i++) {
-              await new Promise((r) => setTimeout(r, 5000));
-              const { data: st } = await github.request("GET /repos/{owner}/{repo}/pages/deployments/{id}", { owner, repo, id: dep.id });
-              core.info(`Status: ${st.status}`);
-              if (st.status === "succeed") return;
-              if (["deployment_failed", "deployment_content_failed", "deployment_cancelled", "deployment_lost"].includes(st.status)) {
-                core.setFailed(`Pages deployment ${st.status}`); return;
-              }
-            }
-            core.setFailed("Timed out waiting for the Pages deployment");
+        uses: actions/deploy-pages@v4
