@@ -9,3 +9,7 @@ test('health endpoint reports ok', () => {
 test('unknown path returns 404', () => {
   assert.equal(route('/nope').status, 404);
 });
+
+test('ready endpoint reports ready', () => {
+  assert.deepEqual(route('/ready'), { status: 200, body: { ready: true } });
+});
