@@ -2,7 +2,7 @@ import http from 'node:http';
 import { pathToFileURL } from 'node:url';
 
 export function route(url) {
-  if (url === '/health') return { status: 200, body: { status: 'ok' } };
+  if (url === '/health') return { status: 200, body: { status: 'up' } };
   if (url === '/version') return { status: 200, body: { version: process.env.APP_VERSION ?? 'dev' } };
   return { status: 404, body: { error: 'not found' } };
 }
