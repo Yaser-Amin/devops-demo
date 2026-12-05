@@ -17,6 +17,8 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    outputs:
+      artifact_id: ${{ steps.upload.outputs.artifact_id }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -34,7 +36,8 @@ jobs:
           npm ci
           npm run build
       - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
+      - id: upload
+        uses: actions/upload-pages-artifact@v3
         with:
           path: frontend/dist
 
@@ -45,9 +48,32 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
+      # Same API call as actions/deploy-pages, but with a build version that is unique per run.
+      # deploy-pages always uses the commit SHA, and Pages ignores a second deploy with the
+      # same version, so a rollback run from the release commit would never go live.
       - id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/github-script@v7
         env:
-          # deploy-pages uses GITHUB_SHA as the deployment id, and Pages ignores a second
-          # deploy with the same id. Releases or rollbacks of the same commit would not go live.
-          GITHUB_SHA: ${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          ARTIFACT_ID: ${{ needs.build.outputs.artifact_id }}
+        with:
+          script: |
+            const { owner, repo } = context.repo;
+            const version = `${context.sha}-${context.runId}-${process.env.GITHUB_RUN_ATTEMPT}`;
+            const { data: dep } = await github.request("POST /repos/{owner}/{repo}/pages/deployments", {
+              owner, repo,
+              artifact_id: Number(process.env.ARTIFACT_ID),
+              pages_build_version: version,
+              oidc_token: await core.getIDToken(),
+            });
+            core.info(`Created Pages deployment ${dep.id} (build ${version})`);
+            core.setOutput("page_url", dep.page_url);
+            for (let i = 0; i < 60; i++) {
+              await new Promise((r) => setTimeout(r, 5000));
+              const { data: st } = await github.request("GET /repos/{owner}/{repo}/pages/deployments/{id}", { owner, repo, id: dep.id });
+              core.info(`Status: ${st.status}`);
+              if (st.status === "succeed") return;
+              if (["deployment_failed", "deployment_content_failed", "deployment_cancelled", "deployment_lost"].includes(st.status)) {
+                core.setFailed(`Pages deployment ${st.status}`); return;
+              }
+            }
+            core.setFailed("Timed out waiting for the Pages deployment");
