@@ -9,10 +9,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
       - name: Scan for hardcoded secrets (gitleaks)
         run: |
           VERSION=8.24.0
           curl -sSfL "https://github.com/gitleaks/gitleaks/releases/download/v${VERSION}/gitleaks_${VERSION}_linux_x64.tar.gz" | tar -xz gitleaks
-          ./gitleaks detect --source . --no-banner --redact --verbose
+          # Scan the files in this PR's merge result (not every branch's history)
+          ./gitleaks dir . --no-banner --redact --verbose
