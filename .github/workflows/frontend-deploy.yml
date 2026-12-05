@@ -58,7 +58,9 @@ jobs:
         with:
           script: |
             const { owner, repo } = context.repo;
-            const version = `${context.sha}-${context.runId}-${process.env.GITHUB_RUN_ATTEMPT}`;
+            // Must look like a commit SHA (40 hex chars), so hash the commit, run id and attempt.
+            const version = require("crypto").createHash("sha1")
+              .update(`${context.sha}-${context.runId}-${process.env.GITHUB_RUN_ATTEMPT}`).digest("hex");
             const { data: dep } = await github.request("POST /repos/{owner}/{repo}/pages/deployments", {
               owner, repo,
               artifact_id: Number(process.env.ARTIFACT_ID),
