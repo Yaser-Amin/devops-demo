@@ -46,7 +46,12 @@ After the first push to `main`, open the package `backend` (profile > Packages).
 ## 8. Rehearse and record
 Run `docs/DEMO_RUNBOOK.md` once end to end, then screen-record a clean run as the fallback. Before the real session, reset: close or recreate PRs, and delete test releases above v0.9.0.
 
+## Rolling back the frontend
+Run `frontend-deploy` from the release **tag** (Run workflow > Use workflow from > Tags). GitHub Pages keys each deployment by commit, so a second deploy of the same commit reuses the earlier deployment; running from the tag reactivates exactly that release. A run from a branch is refused by the first step.
+
 ## Known risks
-- Secret scanning push protection can block pushing a real-looking secret. The demo key is a generic, non-provider pattern and should pass; if the push is blocked, use the "allow secret" link or change the string.
+- Secret scanning push protection can block pushing a real-looking secret. The demo key is a generic, non-provider pattern; tested 5 Dec 2026, the push was not blocked. If it ever is, use the "allow secret" link or change the string.
+- The secrets check scans the PR's files (`gitleaks dir`), not the history of every branch, so the security PR does not turn the other PRs red. The fake key is split in `make-demo-branches.sh` so the script itself does not trip it.
+- Two releases on the same commit deploy the same Pages version (see Rolling back). In the demo, v1.0.0 follows a merge, so it is a new commit.
 - Image names must be lowercase (handled in the workflows).
 - Actions pinned to major versions (`@v4`); mention pinning to commit SHAs as a next step for a real team.
